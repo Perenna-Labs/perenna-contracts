@@ -69,7 +69,7 @@ earned  = deposit_amount * elapsed / duration        // i128, integer division
 | 7 | `InvalidTimeRange` | `start_time >= stop_time` |
 | 8 | `ZeroDeposit` | `deposit_amount <= 0` |
 | 9 | `AmountMismatch` | Reserved for ABI stability (unused in contract logic) |
-| 10 | `WithdrawAmountTooHigh` | `amount > available` |
+| 10 | `WithdrawAmountTooHigh` | `amount > available` or `amount > remaining_balance` |
 | 11 | `NotCancelable` | `cancel` on a stream with `cancelable = false` |
 | 12 | `MathOverflow` | Any checked arithmetic overflows |
 | 13 | `InvalidAdmin` | Contract itself supplied as `admin` in `init` |
@@ -149,9 +149,9 @@ create_stream(
 
 - **Auth:** `recipient.require_auth()`.
 - **Validation:** `amount < 0` returns `InvalidWithdrawAmount`; `amount == 0`
-  returns `ZeroWithdrawAmount`; `amount <= earned - recipient_withdrawn`, else
-  `WithdrawAmountTooHigh`; `StreamCanceled` if already cancelled;
-  `StreamNotFound` if missing.
+  returns `ZeroWithdrawAmount`; `amount <= earned - recipient_withdrawn` and
+  `amount <= remaining_balance`, else `WithdrawAmountTooHigh`;
+  `StreamCanceled` if already cancelled; `StreamNotFound` if missing.
 - **Effects:** increments `recipient_withdrawn`, decrements
   `remaining_balance`, transfers `amount` from the contract to the recipient.
   State is written before the token transfer (checks-effects-interactions).
