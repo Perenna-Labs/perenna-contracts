@@ -90,9 +90,10 @@ impl StreamContract {
             return Err(StreamError::SenderIsRecipient);
         }
 
-        // Informational rate for clients. The remainder from integer division
-        // does not affect distribution, which uses the exact earned formula
-        // (deposit_amount * elapsed / duration).
+        // Informational floored integer rate for clients (can be 0 when
+        // deposit_amount < duration). The remainder from integer division does
+        // not affect distribution, which uses the exact earned formula
+        // (deposit_amount * elapsed / duration) as the authoritative source.
         let duration_i128 = stop_time
             .checked_sub(start_time)
             .ok_or(StreamError::MathOverflow)? as i128;
