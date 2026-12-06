@@ -76,6 +76,7 @@ earned  = deposit_amount * elapsed / duration        // i128, integer division
 | 14 | `InvalidWithdrawAmount` | `amount < 0` in `withdraw` |
 | 15 | `ZeroWithdrawAmount` | `amount == 0` in `withdraw` |
 | 16 | `SenderIsRecipient` | `sender == recipient` in `create_stream` |
+| 17 | `InvalidToken` | Contract itself supplied as `token_addr` in `create_stream` |
 
 Codes are stable and part of the ABI. Do not renumber. Removing a variant is a
 breaking change.
@@ -125,7 +126,8 @@ create_stream(
 - **Auth:** `sender.require_auth()`.
 - **Validation:** `deposit_amount > 0`, else `ZeroDeposit`;
   `start_time < stop_time`, else `InvalidTimeRange`;
-  `sender != recipient`, else `SenderIsRecipient`.
+  `sender != recipient`, else `SenderIsRecipient`;
+  `token_addr != env.current_contract_address()`, else `InvalidToken`.
 - **Effects:** transfers `deposit_amount` from `sender` to the contract,
   assigns the next id, stores the `Stream`, increments `NextStreamId`.
   Returns the new id.
