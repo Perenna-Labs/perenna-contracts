@@ -90,6 +90,7 @@ fn test_reserved_error_codes_are_pinned() {
     assert_eq!(StreamError::InvalidWithdrawAmount as u32, 14);
     assert_eq!(StreamError::ZeroWithdrawAmount as u32, 15);
     assert_eq!(StreamError::SenderIsRecipient as u32, 16);
+    assert_eq!(StreamError::InvalidToken as u32, 17);
 }
 
 // =============================================================================
@@ -1204,6 +1205,53 @@ fn test_create_stream_sender_equals_recipient_fails() {
         client.try_get_stream(&0_u64),
         Err(Ok(StreamError::StreamNotFound))
     );
+}
+
+#[test]
+fn test_create_stream_self_token_fails() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (client, _admin) = setup_contract(&env);
+    let sender = Address::generate(&env);
+    let recipient = Address::generate(&env);
+    let (token_client, token_admin_client) = create_token(&env, &sender);
+    let deposit: i128 = 1_000_000;
+    token_admin_client.mint(&sender, &deposit);
+
+    let result = client.try_create_stream(
+        &sender,
+        &recipient,
+        &client.address,
+        &deposit,
+        &1000_u64,
+        &2000_u64,
+        &true,
+    );
+
+    assert_eq!(result, Err(Ok(StreamError::InvalidToken)));
+    assert!(env.events().all().events().is_empty());
+    assert_eq!(
+        client.try_get_stream(&0_u64),
+        Err(Ok(StreamError::StreamNotFound))
+    );
+
+    // A normal SAC token address still succeeds and preserves the balance invariant.
+    let stream_id = client.create_stream(
+        &sender,
+        &recipient,
+        &token_client.address,
+        &deposit,
+        &1000_u64,
+        &2000_u64,
+        &true,
+    );
+    assert_eq!(stream_id, 0);
+    let stream = client.get_stream(&stream_id);
+    assert_eq!(
+        token_client.balance(&client.address),
+        stream.remaining_balance
+    );
+    assert!(token_client.balance(&client.address) >= stream.remaining_balance);
 }
 
 #[test]
