@@ -206,7 +206,7 @@ impl StreamContract {
             .checked_sub(stream.recipient_withdrawn)
             .ok_or(StreamError::MathOverflow)?;
 
-        if amount > available {
+        if amount > available || amount > stream.remaining_balance {
             return Err(StreamError::WithdrawAmountTooHigh);
         }
 

@@ -1387,3 +1387,53 @@ fn test_cancel_requires_sender_auth() {
     assert!(client.try_cancel(&stream_id).is_ok());
     assert!(client.get_stream(&stream_id).is_canceled);
 }
+
+#[test]
+fn test_withdraw_bounded_by_remaining_balance() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (client, _admin) = setup_contract(&env);
+    let sender = Address::generate(&env);
+    let recipient = Address::generate(&env);
+    let (token_client, token_admin_client) = create_token(&env, &sender);
+    let deposit: i128 = 1_000_000;
+    token_admin_client.mint(&sender, &deposit);
+
+    let stream_id = client.create_stream(
+        &sender,
+        &recipient,
+        &token_client.address,
+        &deposit,
+        &1000_u64,
+        &2000_u64,
+        &true,
+    );
+
+    // Advance past stop_time so earned == deposit_amount (1_000_000), then
+    // simulate persisted storage divergence where remaining_balance < available.
+    set_ledger_timestamp(&env, 2000);
+    env.as_contract(&client.address, || {
+        let mut stream = crate::storage::get_stream(&env, stream_id).unwrap();
+        stream.remaining_balance = 300_000;
+        crate::storage::set_stream(&env, &stream);
+    });
+
+    let before = client.get_stream(&stream_id);
+    let event_count = env.events().all().events().len();
+
+    assert_eq!(
+        client.try_withdraw(&stream_id, &300_001_i128),
+        Err(Ok(StreamError::WithdrawAmountTooHigh))
+    );
+    assert_eq!(client.get_stream(&stream_id), before);
+    assert_eq!(token_client.balance(&recipient), 0);
+    assert_eq!(token_client.balance(&client.address), deposit);
+    assert_eq!(env.events().all().events().len(), event_count);
+
+    // Exact remaining_balance boundary succeeds.
+    client.withdraw(&stream_id, &300_000_i128);
+    let after = client.get_stream(&stream_id);
+    assert_eq!(after.remaining_balance, 0);
+    assert_eq!(after.recipient_withdrawn, 300_000);
+    assert_eq!(token_client.balance(&recipient), 300_000);
+}
