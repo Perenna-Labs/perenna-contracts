@@ -1387,3 +1387,51 @@ fn test_cancel_requires_sender_auth() {
     assert!(client.try_cancel(&stream_id).is_ok());
     assert!(client.get_stream(&stream_id).is_canceled);
 }
+
+#[test]
+fn test_rate_per_second_zero_when_deposit_under_duration() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (client, _admin) = setup_contract(&env);
+
+    let sender = Address::generate(&env);
+    let recipient = Address::generate(&env);
+    let (token_client, token_admin_client) = create_token(&env, &sender);
+
+    let deposit: i128 = 500;
+    let start_time: u64 = 1000;
+    let stop_time: u64 = 2000; // duration = 1000 > deposit (500)
+    token_admin_client.mint(&sender, &deposit);
+
+    let stream_id = client.create_stream(
+        &sender,
+        &recipient,
+        &token_client.address,
+        &deposit,
+        &start_time,
+        &stop_time,
+        &true,
+    );
+
+    let stream = client.get_stream(&stream_id);
+    assert_eq!(stream.rate_per_second, 0);
+    assert_eq!(stream.deposit_amount, deposit);
+
+    // Exact accrual formula remains authoritative even though rate_per_second == 0.
+    set_ledger_timestamp(&env, 1500);
+    assert_eq!(client.balance_of(&stream_id, &recipient), 250);
+    assert_eq!(client.balance_of(&stream_id, &sender), 250);
+
+    client.withdraw(&stream_id, &250);
+    assert_eq!(token_client.balance(&recipient), 250);
+
+    set_ledger_timestamp(&env, stop_time);
+    assert_eq!(client.balance_of(&stream_id, &recipient), 250);
+    client.withdraw(&stream_id, &250);
+
+    assert_eq!(token_client.balance(&recipient), deposit);
+    assert_eq!(token_client.balance(&client.address), 0);
+    let final_stream = client.get_stream(&stream_id);
+    assert_eq!(final_stream.remaining_balance, 0);
+    assert_eq!(final_stream.recipient_withdrawn, deposit);
+}
